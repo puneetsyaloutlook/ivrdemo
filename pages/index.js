@@ -21,44 +21,12 @@ async function fetchAudio(text) {
   return url
 }
 
-// Derive the visible button set from a node
-function getButtons(node) {
-  if (!node.options) return []
-  return Object.entries(node.options).map(([key, targetId]) => {
-    const target = IVR_FLOW[targetId]
-    return { key, targetId, label: buttonLabel(key, targetId) }
-  })
-}
+// All dialpad keys in order
+const DIALPAD_KEYS = ['1','2','3','4','5','6','7','8','9','*','0','#']
 
-function buttonLabel(key, targetId) {
-  if (key === '0') return 'Speak to a specialist'
-  if (key === '9') return 'Go back'
-  // Derive a short label from the target node id
-  const labels = {
-    motor:                  'Motor insurance',
-    home:                   'Home insurance',
-    motor_claim:            'Lodge a claim',
-    motor_payment:          'Make a payment',
-    motor_update:           'Update policy details',
-    motor_claim_new:        'Report a new incident',
-    motor_claim_followup:   'Follow up on a claim',
-    motor_payment_excess:   'Pay my excess',
-    motor_payment_premium:  'Pay an outstanding premium',
-    motor_update_vehicle:   'Update vehicle details',
-    motor_update_contact:   'Update contact details',
-    home_claim:             'Lodge a claim',
-    home_payment:           'Make a payment',
-    home_update:            'Update policy details',
-    home_claim_storm:       'Storm or flood damage',
-    home_claim_breakin:     'Break-in or theft',
-    home_claim_followup:    'Follow up on a claim',
-    home_payment_excess:    'Pay my excess',
-    home_payment_premium:   'Pay an outstanding premium',
-    home_update_property:   'Update property details',
-    home_update_contact:    'Update contact details',
-    specialist_hold:        'Speak to a specialist',
-  }
-  return labels[targetId] || targetId
+function getActiveKeys(node) {
+  if (!node.options) return new Set()
+  return new Set(Object.keys(node.options))
 }
 
 function BreadcrumbTrail({ history }) {
@@ -135,6 +103,7 @@ function AudioWave({ playing }) {
 }
 
 export default function IVRDemo() {
+  const [callStarted, setCallStarted] = useState(false)
   const [currentId, setCurrentId] = useState('main')
   const [history, setHistory] = useState([])
   const [status, setStatus] = useState('idle') // idle | loading | playing | error
@@ -167,8 +136,9 @@ export default function IVRDemo() {
     }
   }, [])
 
-  // Play prompt whenever the node changes
+  // Play prompt only after the call has started, whenever the node changes
   useEffect(() => {
+    if (!callStarted) return
     if (node) playPrompt(node.prompt)
     return () => {
       if (audioRef.current) {
@@ -176,7 +146,11 @@ export default function IVRDemo() {
         audioRef.current = null
       }
     }
-  }, [currentId])
+  }, [currentId, callStarted])
+
+  function startCall() {
+    setCallStarted(true)
+  }
 
   function navigate(targetId) {
     if (status === 'loading') return
@@ -193,6 +167,7 @@ export default function IVRDemo() {
       audioRef.current.pause()
       audioRef.current = null
     }
+    setCallStarted(false)
     setHistory([])
     setCurrentId('main')
     setStatus('idle')
@@ -203,7 +178,7 @@ export default function IVRDemo() {
     playPrompt(node.prompt)
   }
 
-  const buttons = getButtons(node)
+  const activeKeys = getActiveKeys(node)
   const isTerminal = !!node.terminal
 
   return (
@@ -225,9 +200,7 @@ export default function IVRDemo() {
           display: 'flex',
           alignItems: 'center',
           gap: 'var(--space-md)',
-          marginBottom: 'var(--space-xs)',
         }}>
-          {/* Logo mark */}
           <div style={{
             width: '36px',
             height: '36px',
@@ -261,12 +234,7 @@ export default function IVRDemo() {
         </div>
       </header>
 
-      {/* Phone handset card */}
-      <main style={{
-        width: '100%',
-        maxWidth: '560px',
-      }}>
-        {/* Handset shell */}
+      <main style={{ width: '100%', maxWidth: '560px' }}>
         <div style={{
           background: 'var(--surface-card)',
           border: '1px solid var(--border-default)',
@@ -275,20 +243,22 @@ export default function IVRDemo() {
           overflow: 'hidden',
         }}>
 
-          {/* Status bar — mimics a phone screen header */}
+          {/* Status bar */}
           <div style={{
-            background: 'var(--teal-900)',
+            background: callStarted ? 'var(--teal-900)' : 'var(--neutral-700)',
             padding: 'var(--space-md) var(--space-lg)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            transition: 'background 0.3s',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)' }}>
               <div style={{
                 width: '10px',
                 height: '10px',
                 borderRadius: '50%',
-                background: status === 'playing' ? '#6FCF97'
+                background: !callStarted    ? 'var(--neutral-500)'
+                          : status === 'playing' ? '#6FCF97'
                           : status === 'loading' ? '#FFD770'
                           : status === 'error'   ? '#D64545'
                           : 'var(--teal-500)',
@@ -300,10 +270,11 @@ export default function IVRDemo() {
                 color: 'rgba(255,255,255,0.7)',
                 letterSpacing: '0.04em',
               }}>
-                {status === 'playing' ? 'Playing' :
+                {!callStarted         ? 'Ready to call' :
+                 status === 'playing' ? 'Playing' :
                  status === 'loading' ? 'Connecting...' :
                  status === 'error'   ? 'Error' :
-                 'Ready'}
+                 'On call'}
               </span>
             </div>
             <AudioWave playing={status === 'playing'} />
@@ -314,26 +285,80 @@ export default function IVRDemo() {
             padding: 'var(--space-lg)',
             borderBottom: '1px solid var(--border-default)',
             minHeight: '140px',
+            display: 'flex',
+            alignItems: callStarted ? 'flex-start' : 'center',
+            justifyContent: callStarted ? 'flex-start' : 'center',
           }}>
-            <BreadcrumbTrail history={history} />
-            <p style={{
-              fontSize: '1rem',
-              lineHeight: 1.65,
-              color: 'var(--neutral-700)',
-            }}>
-              {node.prompt}
-            </p>
+            {callStarted ? (
+              <div style={{ width: '100%' }}>
+                <BreadcrumbTrail history={history} />
+                <p style={{
+                  fontSize: '1rem',
+                  lineHeight: 1.65,
+                  color: 'var(--neutral-700)',
+                }}>
+                  {node.prompt}
+                </p>
+              </div>
+            ) : (
+              <p style={{
+                fontSize: '0.9375rem',
+                color: 'var(--text-secondary)',
+                textAlign: 'center',
+              }}>
+                Press call to begin the demo
+              </p>
+            )}
           </div>
 
-          {/* Button pad */}
+          {/* Dialpad and controls */}
           <div style={{ padding: 'var(--space-lg)' }}>
 
-            {isTerminal ? (
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-sm)',
-              }}>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: 'var(--space-sm)',
+              marginBottom: isTerminal ? 'var(--space-md)' : 0,
+            }}>
+              {DIALPAD_KEYS.map(key => {
+                const isActive = callStarted && activeKeys.has(key) && !isTerminal
+                const isSpecial = key === '*' || key === '#'
+                return (
+                  <button
+                    key={key}
+                    onClick={() => isActive ? navigate(node.options[key]) : undefined}
+                    disabled={!isActive || status === 'loading'}
+                    aria-label={`Press ${key}`}
+                    style={{
+                      height: '56px',
+                      borderRadius: 'var(--radius-default)',
+                      border: isActive
+                        ? '1px solid var(--teal-700)'
+                        : '1px solid var(--border-default)',
+                      background: isActive
+                        ? 'var(--teal-100)'
+                        : 'var(--neutral-100)',
+                      color: isActive
+                        ? 'var(--teal-900)'
+                        : 'var(--neutral-300)',
+                      fontSize: isSpecial ? '1.25rem' : '1.375rem',
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-sans)',
+                      cursor: isActive ? 'pointer' : 'default',
+                      transition: 'background 0.12s, border-color 0.12s',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {key}
+                  </button>
+                )
+              })}
+            </div>
+
+            {isTerminal && callStarted && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)', marginBottom: 'var(--space-md)' }}>
                 <div style={{
                   background: 'var(--teal-100)',
                   border: '1px solid var(--teal-200)',
@@ -342,98 +367,79 @@ export default function IVRDemo() {
                   fontSize: '0.8125rem',
                   color: 'var(--teal-900)',
                   textAlign: 'center',
-                  marginBottom: 'var(--space-sm)',
                 }}>
                   End of flow
                 </div>
-                <button onClick={restart} style={btnStyle('primary')}>
-                  Start over
-                </button>
-              </div>
-            ) : (
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-sm)',
-              }}>
-                {buttons.map(({ key, targetId, label }) => (
-                  <button
-                    key={key}
-                    onClick={() => navigate(targetId)}
-                    disabled={status === 'loading'}
-                    style={btnStyle(key === '9' ? 'ghost' : key === '0' ? 'secondary' : 'default')}
-                  >
-                    <span style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '22px',
-                      height: '22px',
-                      borderRadius: '50%',
-                      background: key === '9' ? 'transparent'
-                                : key === '0' ? 'rgba(255,255,255,0.2)'
-                                : 'var(--teal-100)',
-                      color: key === '9' ? 'var(--text-secondary)'
-                           : key === '0' ? 'white'
-                           : 'var(--teal-900)',
-                      fontSize: '0.6875rem',
-                      fontWeight: 700,
-                      flexShrink: 0,
-                    }}>
-                      {key}
-                    </span>
-                    <span>{label}</span>
-                  </button>
-                ))}
               </div>
             )}
 
-            {/* Replay and error row */}
-            <div style={{
-              marginTop: 'var(--space-md)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 'var(--space-sm)',
-            }}>
-              <button
-                onClick={replay}
-                disabled={status === 'loading' || status === 'playing'}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: status === 'loading' || status === 'playing' ? 'default' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-xs)',
-                  fontSize: '0.8125rem',
-                  color: status === 'loading' || status === 'playing'
-                    ? 'var(--neutral-300)'
-                    : 'var(--text-secondary)',
-                  padding: '0',
-                  transition: 'color 0.15s',
-                }}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="1 4 1 10 7 10"></polyline>
-                  <path d="M3.51 15a9 9 0 1 0 .49-4.5"></path>
-                </svg>
-                Replay prompt
-              </button>
-
-              {errorMsg && (
-                <span style={{
-                  fontSize: '0.75rem',
-                  color: 'var(--color-error)',
+            {/* Call / end call button */}
+            <div style={{ marginTop: 'var(--space-md)' }}>
+              {!callStarted ? (
+                <button onClick={startCall} style={{
+                  ...btnStyle('call'),
                 }}>
-                  {errorMsg}
-                </span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
+                  </svg>
+                  Start call
+                </button>
+              ) : (
+                <button onClick={restart} style={{
+                  ...btnStyle('endcall'),
+                }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style={{ transform: 'rotate(135deg)' }}>
+                    <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
+                  </svg>
+                  End call
+                </button>
               )}
             </div>
+
+            {/* Replay row */}
+            {callStarted && (
+              <div style={{
+                marginTop: 'var(--space-md)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 'var(--space-sm)',
+              }}>
+                <button
+                  onClick={replay}
+                  disabled={status === 'loading' || status === 'playing'}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: status === 'loading' || status === 'playing' ? 'default' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 'var(--space-xs)',
+                    fontSize: '0.8125rem',
+                    color: status === 'loading' || status === 'playing'
+                      ? 'var(--neutral-300)'
+                      : 'var(--text-secondary)',
+                    padding: '0',
+                    transition: 'color 0.15s',
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="1 4 1 10 7 10"></polyline>
+                    <path d="M3.51 15a9 9 0 1 0 .49-4.5"></path>
+                  </svg>
+                  Replay prompt
+                </button>
+
+                {errorMsg && (
+                  <span style={{ fontSize: '0.75rem', color: 'var(--color-error)' }}>
+                    {errorMsg}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Footer note */}
         <p style={{
           marginTop: 'var(--space-lg)',
           fontSize: '0.75rem',
@@ -462,6 +468,20 @@ function btnStyle(variant) {
     transition: 'background 0.15s, border-color 0.15s, opacity 0.15s',
     textAlign: 'left',
     minHeight: '44px',
+  }
+  if (variant === 'call') return {
+    ...base,
+    background: '#219653',
+    border: '1px solid #219653',
+    color: 'white',
+    justifyContent: 'center',
+  }
+  if (variant === 'endcall') return {
+    ...base,
+    background: 'var(--color-error)',
+    border: '1px solid var(--color-error)',
+    color: 'white',
+    justifyContent: 'center',
   }
   if (variant === 'primary') return {
     ...base,
