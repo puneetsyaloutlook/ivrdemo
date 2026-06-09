@@ -1,0 +1,78 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Lora:wght@400;600;700&display=swap');
+
+:root {
+  --color-primary:   #479FA4;
+  --color-secondary: #C39A44;
+  --color-action:    #376DA4;
+  --color-error:     #D64545;
+
+  --neutral-900: #1A1A2E;
+  --neutral-700: #3D3D50;
+  --neutral-500: #8E8E9A;
+  --neutral-300: #B8B8C2;
+  --neutral-200: #D4D4DA;
+  --neutral-100: #EDEDF0;
+
+  --teal-900: #1D6068;
+  --teal-700: #3A8A8F;
+  --teal-500: #5CB8B8;
+  --teal-200: #C4E8E8;
+  --teal-100: #E4F4F4;
+
+  --blue-900: #1A3A5C;
+  --blue-700: #376DA4;
+  --blue-200: #D8E8F8;
+  --blue-100: #ECF2FA;
+
+  --surface-page: #F5F6F8;
+  --surface-card: #FFFFFF;
+  --border-default: var(--neutral-200);
+  --border-strong: var(--neutral-300);
+
+  --text-primary:   var(--neutral-900);
+  --text-secondary: var(--neutral-500);
+  --text-inverse:   #FFFFFF;
+
+  --font-sans:  'Barlow', system-ui, sans-serif;
+  --font-serif: 'Lora', Georgia, serif;
+
+  --space-xs:  4px;
+  --space-sm:  8px;
+  --space-md:  16px;
+  --space-lg:  24px;
+  --space-xl:  32px;
+  --space-2xl: 48px;
+
+  --radius-default: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+
+  --shadow-subtle:   0 1px 3px rgba(0,0,0,0.08);
+  --shadow-elevated: 0 4px 12px rgba(0,0,0,0.10);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background-color: var(--surface-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
